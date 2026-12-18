@@ -1,6 +1,6 @@
 #pragma once
 
-#include "MyMesh.h"
+#include <Arduino.h>
 
 #if defined(ESP32) && defined(WITH_AIR_RAID_GATEWAY)
 
@@ -9,7 +9,10 @@
 #include <freertos/queue.h>
 #include "AirRaidEscalation.h"   // AlertLevel + чиста логіка рішення про підвищення
 
-class UITask;   // ui-new/UITask.h - лише попереднє оголошення, заголовок не тягнемо
+// Лише попередні оголошення: цей заголовок підключає ще й UITask.cpp
+// (src/helpers/ui/companion-new), а MyMesh.h там конфліктує з власними типами UI.
+class MyMesh;
+class UITask;
 
 // Розмір буфера (у байтах) для зібраного, перекладеного списку загроз без дублів
 // ("дрони, ракети"): це НАЙБІЛЬШИЙ бюджет серед усіх типів повідомлень - для першого

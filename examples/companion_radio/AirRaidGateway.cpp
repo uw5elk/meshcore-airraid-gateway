@@ -1,4 +1,5 @@
 #include "AirRaidGateway.h"
+#include "MyMesh.h"
 
 #if defined(ESP32) && defined(WITH_AIR_RAID_GATEWAY)
 
@@ -8,7 +9,7 @@
 #include <HTTPClient.h>
 #include <Utils.h>
 #include <helpers/TxtDataHelpers.h>
-#include "ui-new/UITask.h"
+#include <UITask.h>
 #include <time.h>
 
 #define ALERT_POLL_INTERVAL_MS     15000    // жорсткий ліміт alerts.in.ua: 12 запитів/хв

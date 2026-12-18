@@ -17,18 +17,11 @@ EnvironmentSensorManager sensors;
 #ifndef PIN_USER_BTN_PULLUP
   #define PIN_USER_BTN_PULLUP false
 #endif
-#ifdef WITH_AIR_RAID_GATEWAY
-  // Кнопка, підпаяна навісом до GPIO4 на цій платі, дає помітно більший
-  // дребезг контактів, ніж штатне посадкове місце кнопки на друкованій платі -
-  // без цього одиночні натискання рахувались як DOUBLE/TRIPLE_CLICK. ~25 мс із
-  // запасом більші за типовий дребезг (1-20 мс) і з запасом менші за людську
-  // паузу між подвійним кліком (150-250 мс). Діє лише в цьому середовищі: усі
-  // інші плати (і базове середовище цього ж варіанта) лишаються зі стандартним
-  // для MomentaryButton debounce_ms=0.
+  // Кнопка на GPIO4 дає помітний дребезг контактів: без дебаунсу одиночні
+  // натискання рахувалися як DOUBLE/TRIPLE_CLICK. 25 мс більше за типовий
+  // дребезг (1-20 мс) і менше за паузу між подвійним кліком (150-250 мс).
   MomentaryButton user_btn(PIN_USER_BTN, 1000, true, PIN_USER_BTN_PULLUP, true, 25);
-#else
-  MomentaryButton user_btn(PIN_USER_BTN, 1000, true, PIN_USER_BTN_PULLUP);
-#endif
+  UITask ui_task(&board, &display);
 #endif
 
 bool radio_init() {
