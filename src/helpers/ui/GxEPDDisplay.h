@@ -16,6 +16,16 @@
 
 #include "DisplayDriver.h"
 
+// -D EINK_CYRILLIC_FONT: текст малюється власними шрифтами FreeSans з кирилицею
+// (EinkCyrillicFonts.h, генерує tools/gen_eink_cyrillic_font.py) замість
+// FreeSans*pt7b з Adafruit_GFX, які мають лише ASCII. Латиниця виглядає так само,
+// розміри й базова лінія ті самі, тож розмітка UI не змінюється.
+// Самі растри підключаються лише в GxEPDDisplay.cpp, щоб не дублюватися у флеші.
+#ifdef EINK_CYRILLIC_FONT
+  struct EinkCyrFont;
+  struct EinkCyrGlyph;
+#endif
+
 class GxEPDDisplay : public DisplayDriver {
 
 #if defined(EINK_DISPLAY_MODEL)
@@ -40,6 +50,17 @@ class GxEPDDisplay : public DisplayDriver {
   int _partial_refresh_count = 0;
   int _max_partial_refresh = 0;
   void (*_busy_hook)() = NULL;
+#ifdef EINK_CYRILLIC_FONT
+  const EinkCyrFont* _font = NULL;   // NULL = розмір 1
+  int16_t _cx = 0, _cy = 0;   // курсор у фізичних пікселях (базова лінія)
+
+  const EinkCyrFont* font() const;
+  static uint32_t nextCodepoint(const char*& p);
+  const EinkCyrGlyph* findGlyph(uint32_t cp) const;
+  int glyphAdvance(uint32_t cp) const;
+  int drawGlyph(int x, int y, uint32_t cp);
+  int wordWidth(const char* p, const char* end) const;
+#endif
 
   static void busyCallback(const void* self) {
     ((const GxEPDDisplay*)self)->_busy_hook();
@@ -76,5 +97,9 @@ public:
   void drawXbm(int x, int y, const uint8_t* bits, int w, int h) override;
   void drawSleepIcon();
   uint16_t getTextWidth(const char* str) override;
+#ifdef EINK_CYRILLIC_FONT
+  void translateUTF8ToBlocks(char* dest, const char* src, size_t dest_size) override;
+  void drawTextEllipsized(int x, int y, int max_width, const char* str) override;
+#endif
   void endFrame() override;
 };

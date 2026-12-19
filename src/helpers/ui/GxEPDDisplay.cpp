@@ -1,6 +1,10 @@
 
 #include "GxEPDDisplay.h"
 
+#ifdef EINK_CYRILLIC_FONT
+  #include "EinkCyrillicFonts.h"
+#endif
+
 #ifndef DISPLAY_ROTATION
   #define DISPLAY_ROTATION 3
 #endif
@@ -158,6 +162,13 @@ void GxEPDDisplay::setTextSize(int sz) {
       display.setFont(&FreeSans9pt7b);
       break;
   }
+#ifdef EINK_CYRILLIC_FONT
+  switch(sz) {
+    case 2:  _font = &EinkCyrSansBold12; break;
+    case 3:  _font = &EinkCyrSans18;     break;
+    default: _font = &EinkCyrSans9;      break;
+  }
+#endif
 }
 
 void GxEPDDisplay::setColor(ColorVal c) {
@@ -169,12 +180,133 @@ void GxEPDDisplay::setCursor(int x, int y) {
   display_crc.update<int>(x);
   display_crc.update<int>(y);
   display.setCursor((x+offset_x)*scale_x, (y+offset_y)*scale_y);
+#ifdef EINK_CYRILLIC_FONT
+  _cx = (x+offset_x)*scale_x;   // те саме округлення, що й у display.setCursor
+  _cy = (y+offset_y)*scale_y;
+#endif
 }
+
+#ifdef EINK_CYRILLIC_FONT
+
+const EinkCyrFont* GxEPDDisplay::font() const {
+  return _font ? _font : &EinkCyrSans9;
+}
+
+// Наступний символ UTF-8. Биті послідовності дають U+FFFD (малюється як □)
+// і просуваються на 1 байт, тож ніколи не виходять за межі рядка.
+uint32_t GxEPDDisplay::nextCodepoint(const char*& p) {
+  uint8_t c = (uint8_t)*p;
+  if (c < 0x80) { p++; return c; }
+  int n;
+  uint32_t cp;
+  if ((c & 0xE0) == 0xC0)      { n = 1; cp = c & 0x1F; }
+  else if ((c & 0xF0) == 0xE0) { n = 2; cp = c & 0x0F; }
+  else if ((c & 0xF8) == 0xF0) { n = 3; cp = c & 0x07; }
+  else { p++; return 0xFFFD; }
+  for (int i = 1; i <= n; i++) {
+    uint8_t cc = (uint8_t)p[i];
+    if ((cc & 0xC0) != 0x80) { p++; return 0xFFFD; }
+    cp = (cp << 6) | (cc & 0x3F);
+  }
+  p += n + 1;
+  return cp;
+}
+
+const EinkCyrGlyph* GxEPDDisplay::findGlyph(uint32_t cp) const {
+  const EinkCyrFont* f = font();
+  int lo = 0, hi = f->count - 1;
+  while (lo <= hi) {
+    int mid = (lo + hi) / 2;
+    uint16_t c = f->glyphs[mid].cp;
+    if (c == cp) return &f->glyphs[mid];
+    if (c < cp) lo = mid + 1; else hi = mid - 1;
+  }
+  return NULL;
+}
+
+int GxEPDDisplay::glyphAdvance(uint32_t cp) const {
+  const EinkCyrGlyph* g = findGlyph(cp);
+  if (!g) g = findGlyph(0x25A1);   // □ для символів, яких немає у шрифті (емодзі тощо)
+  return g ? g->xAdvance : 0;
+}
+
+int GxEPDDisplay::drawGlyph(int x, int y, uint32_t cp) {
+  const EinkCyrGlyph* g = findGlyph(cp);
+  if (!g) g = findGlyph(0x25A1);
+  if (!g) return 0;
+  const uint8_t* bm = font()->bitmap + g->offset;
+  uint8_t bits = 0;
+  uint16_t bit = 0;
+  for (int yy = 0; yy < g->h; yy++) {
+    int run = -1;   // початок поточного горизонтального відрізка
+    for (int xx = 0; xx < g->w; xx++, bit++) {
+      if ((bit & 7) == 0) bits = pgm_read_byte(bm + (bit >> 3));
+      bool on = bits & 0x80;
+      bits <<= 1;
+      if (on && run < 0) run = xx;
+      if (!on && run >= 0) {
+        display.drawFastHLine(x + g->xOffset + run, y + g->yOffset + yy, xx - run, _curr_color);
+        run = -1;
+      }
+    }
+    if (run >= 0) display.drawFastHLine(x + g->xOffset + run, y + g->yOffset + yy, g->w - run, _curr_color);
+  }
+  return g->xAdvance;
+}
+
+int GxEPDDisplay::wordWidth(const char* p, const char* end) const {
+  int w = 0;
+  while (p < end && *p) w += glyphAdvance(nextCodepoint(p));
+  return w;
+}
+
+// Як і раніше, текст, що не влазить, переноситься на наступний рядок з x = 0
+// (Adafruit_GFX робив це по літерах), але тепер по словах. Слово, довше за
+// ширину екрана, розбивається по символах.
+void GxEPDDisplay::print(const char* str) {
+  display_crc.update<char>(str, strlen(str));
+
+  const int screen_w = display.width();
+  const int line_h = font()->yAdvance;
+  const int space_w = glyphAdvance(' ');
+  bool soft_wrapped = false;   // щойно перенесли рядок: пробіли на початку пропускаємо
+
+  const char* p = str;
+  while (*p) {
+    char c = *p;
+    if (c == '\r') { p++; continue; }
+    if (c == '\n') { _cx = 0; _cy += line_h; soft_wrapped = false; p++; continue; }
+    if (c == ' ') {
+      if (!soft_wrapped) {
+        if (_cx + space_w > screen_w) { _cx = 0; _cy += line_h; soft_wrapped = true; }
+        else _cx += space_w;
+      }
+      p++;
+      continue;
+    }
+
+    const char* q = p;
+    while (*q && *q != ' ' && *q != '\n' && *q != '\r') q++;
+    int w = wordWidth(p, q);
+    if (_cx > 0 && _cx + w > screen_w) { _cx = 0; _cy += line_h; }
+    while (p < q) {
+      uint32_t cp = nextCodepoint(p);
+      if (w > screen_w && _cx > 0 && _cx + glyphAdvance(cp) > screen_w) { _cx = 0; _cy += line_h; }
+      _cx += drawGlyph(_cx, _cy, cp);
+    }
+    soft_wrapped = false;
+  }
+  display.setCursor(_cx, _cy);
+}
+
+#else
 
 void GxEPDDisplay::print(const char* str) {
   display_crc.update<char>(str, strlen(str));
   display.print(str);
 }
+
+#endif
 
 void GxEPDDisplay::fillRect(int x, int y, int w, int h) {
   display_crc.update<int>(x);
@@ -234,11 +366,82 @@ void GxEPDDisplay::drawXbm(int x, int y, const uint8_t* bits, int w, int h) {
 }
 
 uint16_t GxEPDDisplay::getTextWidth(const char* str) {
+#ifdef EINK_CYRILLIC_FONT
+  // ширина від крайнього лівого до крайнього правого пікселя, як getTextBounds()
+  int x = 0, minx = 32767, maxx = -32768;
+  const char* p = str;
+  while (*p) {
+    if (*p == '\n') { x = 0; p++; continue; }
+    uint32_t cp = nextCodepoint(p);
+    const EinkCyrGlyph* g = findGlyph(cp);
+    if (!g) g = findGlyph(0x25A1);
+    if (!g) continue;
+    if (g->w > 0) {
+      if (x + g->xOffset < minx) minx = x + g->xOffset;
+      if (x + g->xOffset + g->w - 1 > maxx) maxx = x + g->xOffset + g->w - 1;
+    }
+    x += g->xAdvance;
+  }
+  uint16_t w = (maxx >= minx) ? (maxx - minx + 1) : 0;
+#else
   int16_t x1, y1;
   uint16_t w, h;
   display.getTextBounds(str, 0, 0, &x1, &y1, &w, &h);
+#endif
   return ceil((w + 1) / scale_x);
 }
+
+#ifdef EINK_CYRILLIC_FONT
+
+// Шрифт уміє UTF-8, тому замість блоків залишаємо цілі символи UTF-8 і друковані
+// ASCII. Те, чого немає у шрифті (емодзі), print() намалює як □.
+void GxEPDDisplay::translateUTF8ToBlocks(char* dest, const char* src, size_t dest_size) {
+  if (dest_size == 0) return;
+  size_t j = 0;
+  const char* p = src;
+  while (*p) {
+    const char* start = p;
+    uint32_t cp = nextCodepoint(p);
+    size_t n = p - start;
+    if (cp < 0x20 || cp == 0x7F) continue;            // керівні символи
+    if (cp == 0xFFFD && n == 1) cp = 0x25A1;           // битий байт -> □
+    if (cp == 0x25A1 && n == 1) { start = "\xE2\x96\xA1"; n = 3; }
+    if (j + n >= dest_size) break;
+    memcpy(dest + j, start, n);
+    j += n;
+  }
+  dest[j] = 0;
+}
+
+// Обрізання по цілих символах UTF-8, щоб не розривати кириличні літери.
+void GxEPDDisplay::drawTextEllipsized(int x, int y, int max_width, const char* str) {
+  char temp_str[256];
+  size_t len = strlen(str);
+  if (len >= sizeof(temp_str) - 5) len = sizeof(temp_str) - 5;
+  while (len > 0 && (((uint8_t)str[len]) & 0xC0) == 0x80) len--;   // не різати посеред символу
+  memcpy(temp_str, str, len);
+  temp_str[len] = 0;
+
+  if (getTextWidth(temp_str) <= max_width) {
+    setCursor(x, y);
+    print(temp_str);
+    return;
+  }
+
+  const char* ellipsis = "... ";   // пропорційний шрифт: пробіл після трикрапки, як у DisplayDriver
+  int ellipsis_width = getTextWidth(ellipsis);
+  while (len > 0 && getTextWidth(temp_str) > max_width - ellipsis_width) {
+    len--;
+    while (len > 0 && (((uint8_t)temp_str[len]) & 0xC0) == 0x80) len--;
+    temp_str[len] = 0;
+  }
+  strcat(temp_str, ellipsis);
+
+  setCursor(x, y);
+  print(temp_str);
+}
+
+#endif
 
 void GxEPDDisplay::endFrame() {
   if (_isOn == false) return;
