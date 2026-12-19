@@ -32,9 +32,9 @@
 #endif
 
 #if UI_HAS_JOYSTICK || UI_HAS_ROTARY_INPUT
-  #define PRESS_LABEL "press Enter"
+  #define PRESS_LABEL STR_PRESS_ENTER
 #else
-  #define PRESS_LABEL "long press"
+  #define PRESS_LABEL STR_LONG_PRESS
 #endif
 
 // Copied from simple_repeater
@@ -42,6 +42,7 @@
 #define CTL_TYPE_NODE_DISCOVER_RESP     0x90
 
 #include "icons.h"
+#include "UIStrings.h"
 
 class SplashScreen : public UIScreen {
   UITask* _task;
@@ -102,22 +103,22 @@ public:
 // exact period with the largest unit that divides it: "30s", "5m", "2h"
 static void formatGpsPeriod(char* buf, size_t size, uint32_t seconds) {
   if (seconds % 3600 == 0) {
-    snprintf(buf, size, "%luh", (unsigned long)(seconds / 3600));
+    snprintf(buf, size, "%lu" STR_HOUR, (unsigned long)(seconds / 3600));
   } else if (seconds % 60 == 0) {
-    snprintf(buf, size, "%lum", (unsigned long)(seconds / 60));
+    snprintf(buf, size, "%lu" STR_MIN, (unsigned long)(seconds / 60));
   } else {
-    snprintf(buf, size, "%lus", (unsigned long)seconds);
+    snprintf(buf, size, "%lu" STR_SEC, (unsigned long)seconds);
   }
 }
 
 // age of the last fix, rounded down to a single unit: "45s", "12m", "3h"
 static void formatFixAge(char* buf, size_t size, uint32_t seconds) {
   if (seconds < 60) {
-    snprintf(buf, size, "%lus", (unsigned long)seconds);
+    snprintf(buf, size, "%lu" STR_SEC, (unsigned long)seconds);
   } else if (seconds < 3600) {
-    snprintf(buf, size, "%lum", (unsigned long)(seconds / 60));
+    snprintf(buf, size, "%lu" STR_MIN, (unsigned long)(seconds / 60));
   } else {
-    snprintf(buf, size, "%luh", (unsigned long)(seconds / 3600));
+    snprintf(buf, size, "%lu" STR_HOUR, (unsigned long)(seconds / 3600));
   }
 }
 #endif
@@ -344,7 +345,8 @@ public:
     } else {
       display.setColor(UIColor::title_bkg);
     }
-    int y = 14;
+    // на e-paper шрифт вищий, ніж на OLED: опускаємо крапки, щоб не липли до назви
+    int y = display.isEink() ? 17 : 14;
     int x = display.width() / 2 - 5 * (HomePage::Count-1);
     for (uint8_t i = 0; i < HomePage::Count; i++, x += 10) {
       if (i == _page) {
@@ -368,19 +370,19 @@ public:
           DateTime dt (local_now);
           snprintf(time_str, sizeof(time_str), "%02d:%02d", dt.hour(), dt.minute());
           if (compact_screen) {
-            snprintf(date_str, sizeof(date_str), "%02d/%02d/%02d", dt.day(), dt.month(), dt.year() % 100);
+            snprintf(date_str, sizeof(date_str), "%02d" STR_DATE_SEP "%02d" STR_DATE_SEP "%02d", dt.day(), dt.month(), dt.year() % 100);
           } else {
-            snprintf(date_str, sizeof(date_str), "%02d/%02d/%d", dt.day(), dt.month(), dt.year());
+            snprintf(date_str, sizeof(date_str), "%02d" STR_DATE_SEP "%02d" STR_DATE_SEP "%d", dt.day(), dt.month(), dt.year());
           }
         } else {
-          strcpy(date_str, compact_screen ? "--/--/--" : "--/--/----");
+          strcpy(date_str, compact_screen ? STR_DATE_EMPTY_SHORT : STR_DATE_EMPTY_LONG);
         }
       }
 
       if (_node_prefs->ui_show_clock && compact_screen) {
         display.setColor(UIColor::primary_txt);
         display.setTextSize(1);
-        snprintf(tmp, sizeof(tmp), "MSG:%d", _task->getMsgCount());
+        snprintf(tmp, sizeof(tmp), STR_MSG_COMPACT, _task->getMsgCount());
         display.drawTextLeftAlign(0, 19, tmp);
         display.setColor(UIColor::secondary_txt);
         display.drawTextRightAlign(display.width() - 1, 19, date_str);
@@ -400,7 +402,7 @@ public:
         if (_task->hasConnection()) {
           display.setColor(UIColor::warning_txt);
           display.setTextSize(1);
-          display.drawTextCentered(display.width() / 2, 51, "< Connected >");
+          display.drawTextCentered(display.width() / 2, 51, STR_CONNECTED);
         } else if (_task->getBLEPin() != 0) { // BT pin
           display.setColor(UIColor::warning_txt);
           display.setTextSize(1);
@@ -412,12 +414,12 @@ public:
         #ifdef ENABLE_WIFI_INTERFACE
         // smaller unread message ui for wifi variants
         display.setTextSize(1);
-        sprintf(tmp, "Unread Msg: %d", _task->getMsgCount());
+        sprintf(tmp, STR_UNREAD_MSG, _task->getMsgCount());
         display.drawTextCentered(display.width() / 2, 22, tmp);
         #else
         // larger unread message ui for non wifi variants
         display.setTextSize(2);
-        sprintf(tmp, "MSG: %d", _task->getMsgCount());
+        sprintf(tmp, STR_L_MSG, _task->getMsgCount());
         display.drawTextCentered(display.width() / 2, 22, tmp);
         #endif
         if (_node_prefs->ui_show_clock) {
@@ -436,9 +438,9 @@ public:
           display.setColor(UIColor::warning_txt);
           display.setTextSize(1);
           if (_node_prefs->ui_show_clock)
-            display.drawTextCentered(display.width() / 2, 110, "< Connected >");
+            display.drawTextCentered(display.width() / 2, 110, STR_CONNECTED);
           else
-            display.drawTextCentered(display.width() / 2, 43, "< Connected >");
+            display.drawTextCentered(display.width() / 2, 43, STR_CONNECTED);
         } else if (_task->getBLEPin() != 0) { // BT pin
           display.setColor(UIColor::warning_txt);
           sprintf(tmp, "Pin:%lu", (unsigned long)_task->getBLEPin());
@@ -459,11 +461,11 @@ public:
         if (a->name[0] == 0) continue;  // empty slot
         int secs = _rtc->getCurrentTime() - a->recv_timestamp;
         if (secs < 60) {
-          sprintf(tmp, "%ds", secs);
+          sprintf(tmp, "%d" STR_SEC, secs);
         } else if (secs < 60*60) {
-          sprintf(tmp, "%dm", secs / 60);
+          sprintf(tmp, "%d" STR_MIN, secs / 60);
         } else {
-          sprintf(tmp, "%dh", secs / (60*60));
+          sprintf(tmp, "%d" STR_HOUR, secs / (60*60));
         }
 
         int timestamp_width = display.getTextWidth(tmp);
@@ -477,7 +479,7 @@ public:
         y += 11;
       }
       if (y == 20) {
-        display.drawTextCentered(display.width() / 2, 32, "No recent adverts");
+        display.drawTextCentered(display.width() / 2, 32, STR_NO_RECENT);
       }
     } else if (_page == HomePage::RADIO) {
       display.setColor(UIColor::primary_txt);
@@ -496,7 +498,7 @@ public:
       sprintf(tmp, "TX: %ddBm", _node_prefs->tx_power_dbm);
       display.print(tmp);
       display.setCursor(0, 53);
-      sprintf(tmp, "Noise floor: %d", radio_driver.getNoiseFloor());
+      sprintf(tmp, STR_NOISE_FLOOR, radio_driver.getNoiseFloor());
       display.print(tmp);
 #ifdef BLE_PIN_CODE
     } else if (_page == HomePage::BLUETOOTH) {
@@ -506,13 +508,13 @@ public:
           32, 32);
       display.setColor(UIColor::secondary_txt);
       display.setTextSize(1);
-      display.drawTextCentered(display.width() / 2, 64 - 11, "toggle: " PRESS_LABEL);
+      display.drawTextCentered(display.width() / 2, 64 - 11, STR_TOGGLE PRESS_LABEL);
 #endif
     } else if (_page == HomePage::ADVERT) {
       display.setColor(UIColor::corp_blue);
       display.drawXbm((display.width() - 32) / 2, 18, advert_icon, 32, 32);
       display.setColor(UIColor::secondary_txt);
-      display.drawTextCentered(display.width() / 2, 64 - 11, "advert: " PRESS_LABEL);
+      display.drawTextCentered(display.width() / 2, 64 - 11, STR_ADVERT PRESS_LABEL);
 #if ENV_INCLUDE_GPS == 1
     } else if (_page == HomePage::GPS) {
       LocationProvider* nmea = sensors.getLocationProvider();
@@ -521,54 +523,54 @@ public:
       bool gps_state = _task->getGPSState();
       bool hw_gps_state = nmea != NULL && nmea->isHardwareEnabled();
       uint32_t period = nmea != NULL ? nmea->getGpsPeriod() : 0;
-      char fix_buf[12] = "";
+      char fix_buf[32] = "";
       bool hasFix = false;
       if (nmea != NULL) {
         uint32_t fix_age = nmea->getLastFixAge();
         if (fix_age == UINT32_MAX) {
-          strcpy(fix_buf, "no fix");
+          strcpy(fix_buf, STR_GPS_NO_FIX);
         } else {
           formatFixAge(fix_buf, sizeof(fix_buf), fix_age);
           hasFix = true;
         }
       }
       if (nmea != NULL && nmea->hasHardwareEnableState() && gps_state != hw_gps_state) {
-        strcpy(buf, gps_state ? "gps off(hw)" : "gps off(sw)");
+        strcpy(buf, gps_state ? STR_GPS_OFF_HW : STR_GPS_OFF_SW);
       } else if (!gps_state) {
-        strcpy(buf, "gps off");
+        strcpy(buf, STR_GPS_OFF);
       } else if (period == 0) {
-        strcpy(buf, "gps on");
+        strcpy(buf, STR_GPS_ON);
       } else {
         char per[12];
         formatGpsPeriod(per, sizeof(per), period);
-        snprintf(buf, sizeof(buf), "%s (%s)", nmea != NULL && nmea->isActive() ? "active" : "sleep", per);
+        snprintf(buf, sizeof(buf), "%s (%s)", nmea != NULL && nmea->isActive() ? STR_GPS_ACTIVE : STR_GPS_SLEEP, per);
       }
       display.setColor(UIColor::primary_txt);
       display.drawTextLeftAlign(0, y, buf);
       if (nmea == NULL) {
         y = y + 12;
         display.setColor(UIColor::secondary_txt);
-        display.drawTextLeftAlign(0, y, "Can't access GPS");
+        display.drawTextLeftAlign(0, y, STR_GPS_NO_ACCESS);
       } else {
         display.setColor(UIColor::primary_txt);
         display.drawTextRightAlign(display.width()-1, y, fix_buf);
         y = y + 12;
         display.setColor(UIColor::secondary_txt);
-        display.drawTextLeftAlign(0, y, "sat");
+        display.drawTextLeftAlign(0, y, STR_GPS_SAT);
         display.setColor(UIColor::primary_txt);
         sprintf(buf, "%d", nmea->satellitesCount());
         display.drawTextRightAlign(display.width()-1, y, buf);
         if (!hasFix) return 5000;
         y = y + 12;
         display.setColor(UIColor::secondary_txt);
-        display.drawTextLeftAlign(0, y, "pos");
+        display.drawTextLeftAlign(0, y, STR_GPS_POS);
         display.setColor(UIColor::primary_txt);
         sprintf(buf, "%.4f %.4f",
           nmea->getLatitude()/1000000., nmea->getLongitude()/1000000.);
         display.drawTextRightAlign(display.width()-1, y, buf);
         y = y + 12;
         display.setColor(UIColor::secondary_txt);
-        display.drawTextLeftAlign(0, y, "alt");
+        display.drawTextLeftAlign(0, y, STR_GPS_ALT);
         display.setColor(UIColor::primary_txt);
         sprintf(buf, "%.2f", nmea->getAltitude()/1000.);
         display.drawTextRightAlign(display.width()-1, y, buf);
@@ -581,7 +583,7 @@ public:
       refresh_sensors();
       if (sensors_nb == 0) {
         display.setColor(UIColor::primary_txt);
-        display.drawTextCentered(display.width() / 2, 32, "No sensor readings");
+        display.drawTextCentered(display.width() / 2, 32, STR_NO_SENSORS);
         return 5000;
       }
       char buf[30];
@@ -607,39 +609,39 @@ public:
           case LPP_GPS: // GPS
             float lat, lon, alt;
             r.readGPS(lat, lon, alt);
-            strcpy(name, "gps"); sprintf(buf, "%.4f %.4f", lat, lon);
+            strcpy(name, STR_SENS_GPS); sprintf(buf, "%.4f %.4f", lat, lon);
             break;
           case LPP_VOLTAGE:
             r.readVoltage(v);
-            strcpy(name, "voltage"); sprintf(buf, "%6.2f", v);
+            strcpy(name, STR_SENS_VOLTAGE); sprintf(buf, "%6.2f", v);
             break;
           case LPP_CURRENT:
             r.readCurrent(v);
-            strcpy(name, "current"); sprintf(buf, "%.3f", v);
+            strcpy(name, STR_SENS_CURRENT); sprintf(buf, "%.3f", v);
             break;
           case LPP_TEMPERATURE:
             r.readTemperature(v);
-            strcpy(name, "temperature"); sprintf(buf, "%.2f", v);
+            strcpy(name, STR_SENS_TEMP); sprintf(buf, "%.2f", v);
             break;
           case LPP_RELATIVE_HUMIDITY:
             r.readRelativeHumidity(v);
-            strcpy(name, "humidity"); sprintf(buf, "%.2f", v);
+            strcpy(name, STR_SENS_HUMIDITY); sprintf(buf, "%.2f", v);
             break;
           case LPP_BAROMETRIC_PRESSURE:
             r.readPressure(v);
-            strcpy(name, "pressure"); sprintf(buf, "%.2f", v);
+            strcpy(name, STR_SENS_PRESSURE); sprintf(buf, "%.2f", v);
             break;
           case LPP_ALTITUDE:
             r.readAltitude(v);
-            strcpy(name, "altitude"); sprintf(buf, "%.0f", v);
+            strcpy(name, STR_SENS_ALTITUDE); sprintf(buf, "%.0f", v);
             break;
           case LPP_POWER:
             r.readPower(v);
-            strcpy(name, "power"); sprintf(buf, "%6.2f", v);
+            strcpy(name, STR_SENS_POWER); sprintf(buf, "%6.2f", v);
             break;
           default:
             r.skipData(type);
-            strcpy(name, "unk"); sprintf(buf, "");
+            strcpy(name, STR_SENS_UNKNOWN); sprintf(buf, "");
         }
         display.setCursor(0, y);
         display.setColor(UIColor::secondary_txt);
@@ -685,7 +687,7 @@ public:
         return 1000; // more frequent updates just after req
       } else if (count < DISCOVERED_NODES_TABLE_SIZE -1) { // show only 5 sec after last disc
         y = 10 + 11 * DISCOVERED_NODES_TABLE_SIZE;
-        display.drawTextCentered(display.width() / 2, y, "discover: " PRESS_LABEL);
+        display.drawTextCentered(display.width() / 2, y, STR_DISCOVER PRESS_LABEL);
       }
 #endif
 #ifdef WITH_AIR_RAID_GATEWAY
@@ -694,7 +696,7 @@ public:
 
       display.setColor(UIColor::primary_txt);
       display.setTextSize(1);
-      display.drawTextCentered(display.width() / 2, 16, "Tryvoga KR");
+      display.drawTextCentered(display.width() / 2, 16, STR_AIRRAID_TITLE);
 
       bool alert = air_raid_gateway.isAlertActive();
       display.setColor(alert ? UIColor::warning_txt : UIColor::primary_txt);
@@ -724,7 +726,7 @@ public:
       if (http_code == 0) {
         strcpy(buf, "API: ...");
       } else if (http_code == 200) {
-        snprintf(buf, sizeof(buf), "API: %lds ago", air_raid_gateway.secondsSinceLastSuccess());
+        snprintf(buf, sizeof(buf), STR_API_AGO, air_raid_gateway.secondsSinceLastSuccess());
       } else {
         snprintf(buf, sizeof(buf), "API err: %d", http_code);
       }
@@ -757,7 +759,7 @@ public:
       unsigned int hh = (secs % 86400) / 3600;
       unsigned int mm = (secs % 3600) / 60;
       display.setCursor(0, 20);
-      sprintf(tmp, "Uptime: %lud %02u:%02u", days, hh, mm);
+      sprintf(tmp, STR_UPTIME, days, hh, mm);
       display.print(tmp);
 
       display.setCursor(0, 31);
@@ -771,7 +773,7 @@ public:
       display.print(tmp);
 
       display.setCursor(0, 53);
-      sprintf(tmp, "MSG: %d unread", _task->getMsgCount());
+      sprintf(tmp, STR_MSG_UNREAD, _task->getMsgCount());
       display.print(tmp);
 #endif
 #ifndef UI_NO_HIBERNATE
@@ -780,11 +782,11 @@ public:
       display.setTextSize(1);
       if (_shutdown_init) {
         display.setColor(UIColor::warning_txt);
-        display.drawTextCentered(display.width() / 2, 34, "hibernating...");
+        display.drawTextCentered(display.width() / 2, 34, STR_HIBERNATING);
       } else {
         display.setColor(UIColor::secondary_txt);
         display.drawXbm((display.width() - 32) / 2, 18, power_icon, 32, 32);
-        display.drawTextCentered(display.width() / 2, 64 - 11, "hibernate:" PRESS_LABEL);
+        display.drawTextCentered(display.width() / 2, 64 - 11, STR_HIBERNATE PRESS_LABEL);
       }
 #endif
     }
@@ -794,16 +796,18 @@ public:
   bool handleInput(char c) override {
     if (c == KEY_LEFT || c == KEY_PREV) {
       _page = (_page + HomePage::Count - 1) % HomePage::Count;
+      _task->requestFullRefresh();
       return true;
     }
     if (c == KEY_NEXT || c == KEY_RIGHT) {
       _page = (_page + 1) % HomePage::Count;
+      _task->requestFullRefresh();
       if (_page == HomePage::RECENT) {
-        _task->showAlert("Recent adverts", 800);
+        _task->showAlert(STR_ALERT_RECENT, 800);
       }
 #if UI_DISCOVER_SCREEN
       if (_page == HomePage::DISCOVERY) {
-        _task->showAlert("Repeater disc", 800);
+        _task->showAlert(STR_ALERT_REP_DISC, 800);
       }
 #endif
       return true;
@@ -829,9 +833,9 @@ public:
       }
       if (pkt) {
         _task->getMesh()->sendZeroHop(pkt);
-        _task->showAlert("Advert sent!", 1000);
+        _task->showAlert(STR_ALERT_ADV_SENT, 1000);
       } else {
-        _task->showAlert("Advert failed..", 1000);
+        _task->showAlert(STR_ALERT_ADV_FAIL, 1000);
       }
       return true;
     }
@@ -917,22 +921,22 @@ public:
   }
 
   int render(DisplayDriver& display) override {
-    char tmp[16];
+    char tmp[40];
     display.setCursor(0, 0);
     display.setTextSize(1);
     display.setColor(UIColor::corp_blue);
-    sprintf(tmp, "Unread: %d", num_unread);
+    sprintf(tmp, STR_PREVIEW_UNREAD, num_unread);
     display.print(tmp);
 
     auto p = &unread[head];
 
     int secs = _rtc->getCurrentTime() - p->timestamp;
     if (secs < 60) {
-      sprintf(tmp, "%ds", secs);
+      sprintf(tmp, "%d" STR_SEC, secs);
     } else if (secs < 60*60) {
-      sprintf(tmp, "%dm", secs / 60);
+      sprintf(tmp, "%d" STR_MIN, secs / 60);
     } else {
-      sprintf(tmp, "%dh", secs / (60*60));
+      sprintf(tmp, "%d" STR_HOUR, secs / (60*60));
     }
     display.setCursor(display.width() - display.getTextWidth(tmp) - 2, 0);
     display.print(tmp);
@@ -960,6 +964,8 @@ public:
       num_unread--;
       if (num_unread == 0) {
         _task->gotoHomeScreen();
+      } else {
+        _task->requestFullRefresh();   // наступне повідомлення на чистому екрані
       }
       return true;
     }
@@ -1167,6 +1173,7 @@ void UITask::userLedHandler() {
 }
 
 void UITask::setCurrScreen(UIScreen* c) {
+  if (c != curr) requestFullRefresh();   // новий екран на e-paper без «привидів»
   curr = c;
   _next_refresh = 100;
 }
@@ -1238,9 +1245,9 @@ void UITask::loop() {
     checkDisplayOn(0);
     if (ev == BUTTON_EVENT_DOUBLE_CLICK) {   // unlock needs a joystick press within 3 sec
       _unlock_until = millis() + 3000;
-      showAlert("Now press joystick", 3000);
+      showAlert(STR_PRESS_JOYSTICK, 3000);
     } else {
-      showAlert("Locked: Menu x2", 1200);
+      showAlert(STR_LOCKED_MENU, 1200);
     }
   } else if (ev == BUTTON_EVENT_DOUBLE_CLICK) {
     lockButtons(true);
@@ -1411,8 +1418,8 @@ void UITask::loop() {
           _display->startFrame();
           _display->setTextSize(2);
           _display->setColor(UIColor::warning_txt);
-          _display->drawTextCentered(_display->width() / 2, 20, "Low Battery.");
-          _display->drawTextCentered(_display->width() / 2, 40, "Shutting Down!");
+          _display->drawTextCentered(_display->width() / 2, 20, STR_L_LOW_BATTERY);
+          _display->drawTextCentered(_display->width() / 2, 40, STR_L_SHUTTING_DOWN);
           _display->endFrame();
           if (_display->isEink() == false) { delay(3000); }
         }
@@ -1472,7 +1479,7 @@ int UITask::handleLocked(int ev, char key) {
       lockButtons(false);
     } else {
       checkDisplayOn(0);
-      showAlert("Locked: Menu x2", 1200);
+      showAlert(STR_LOCKED_MENU, 1200);
     }
   }
   return BUTTON_EVENT_NONE;
@@ -1482,7 +1489,7 @@ void UITask::lockButtons(bool lock) {
   _locked = lock;
   _unlock_until = 0;
   checkDisplayOn(0);
-  showAlert(lock ? "Keys locked" : "Unlocked", 800);
+  showAlert(lock ? STR_KEYS_LOCKED : STR_UNLOCKED, 800);
 }
 #endif
 
@@ -1512,7 +1519,7 @@ void UITask::toggleGPS() {
           notify(UIEventType::ack);
         }
         the_mesh->savePrefs();
-        showAlert(_node_prefs->getGpsPrefs()->isGpsEnabled() ? "GPS: Enabled" : "GPS: Disabled", 800);
+        showAlert(_node_prefs->getGpsPrefs()->isGpsEnabled() ? STR_GPS_ENABLED : STR_GPS_DISABLED, 800);
         _next_refresh = 0;
         break;
       }
@@ -1540,7 +1547,7 @@ void UITask::toggleBuzzer() {
     }
     _node_prefs->buzzer_quiet = buzzer.isQuiet();
     the_mesh->savePrefs();
-    showAlert(buzzer.isQuiet() ? "Buzzer: OFF" : "Buzzer: ON", 800);
+    showAlert(buzzer.isQuiet() ? STR_BUZZER_OFF : STR_BUZZER_ON, 800);
     _next_refresh = 0;  // trigger refresh
   #endif
 }

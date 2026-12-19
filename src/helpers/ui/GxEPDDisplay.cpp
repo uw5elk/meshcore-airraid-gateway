@@ -367,12 +367,15 @@ void GxEPDDisplay::drawXbm(int x, int y, const uint8_t* bits, int w, int h) {
 
 uint16_t GxEPDDisplay::getTextWidth(const char* str) {
 #ifdef EINK_CYRILLIC_FONT
-  // ширина від крайнього лівого до крайнього правого пікселя, як getTextBounds()
-  int x = 0, minx = 32767, maxx = -32768;
+  // ширина від курсора (x = 0) до крайнього правого пікселя. Пробіли на початку
+  // рахуються: інакше вирівняний праворуч рядок на кшталт "  4.56" (sensors,
+  // формат %6.2f) не влазить і print() переносить його на наступний рядок.
+  int x = 0, minx = 0, maxx = -32768;
   const char* p = str;
   while (*p) {
     if (*p == '\n') { x = 0; p++; continue; }
     uint32_t cp = nextCodepoint(p);
+    if (cp == ' ') { x += glyphAdvance(' '); if (x - 1 > maxx) maxx = x - 1; continue; }
     const EinkCyrGlyph* g = findGlyph(cp);
     if (!g) g = findGlyph(0x25A1);
     if (!g) continue;

@@ -110,6 +110,9 @@ public:
              BaseChatMesh* mesh, uint32_t ble_pin, const char* ver, const char* build_date);
 
   void gotoHomeScreen() { setCurrScreen(home); }
+  // e-paper: наступний кадр повністю перемалювати (прибирає «привиди» після
+  // часткових оновлень). На інших дисплеях нічого не робить.
+  void requestFullRefresh() { if (_display) _display->forceFullRefresh(); }
   void showAlert(const char* text, int duration_millis);
   void wakeDisplay();   // увімкнути екран (якщо згас) і тримати його AIR_RAID_WAKE_MS
   int  getMsgCount() const { return _msgcount; }
