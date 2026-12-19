@@ -113,6 +113,13 @@ public:
   // e-paper: наступний кадр повністю перемалювати (прибирає «привиди» після
   // часткових оновлень). На інших дисплеях нічого не робить.
   void requestFullRefresh() { if (_display) _display->forceFullRefresh(); }
+  // Ліміт часткових оновлень e-paper. Збережене 0 (заводське значення старих
+  // налаштувань) означає «за замовчуванням прошивки» = EINK_MAX_PARTIAL_REFRESH,
+  // щоб після оновлення не треба було вручну вводити set ui.max_partial.
+  // Найрідше повне оновлення: set ui.max_partial 255.
+  uint8_t maxPartialRefresh() const {
+    return _node_prefs->ui_max_partial ? _node_prefs->ui_max_partial : EINK_MAX_PARTIAL_REFRESH;
+  }
   void showAlert(const char* text, int duration_millis);
   void wakeDisplay();   // увімкнути екран (якщо згас) і тримати його AIR_RAID_WAKE_MS
   int  getMsgCount() const { return _msgcount; }

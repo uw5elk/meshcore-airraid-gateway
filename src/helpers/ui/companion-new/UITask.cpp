@@ -1002,7 +1002,7 @@ void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* no
   _backlight_off = millis() + _node_prefs->ui_backlight_delay * 1000;
 
   if (_display != NULL) {
-    _display->turnOn(_node_prefs->ui_max_partial);
+    _display->turnOn(maxPartialRefresh());
   }
 
 #ifdef PIN_BUZZER
@@ -1031,7 +1031,7 @@ void UITask::showAlert(const char* text, int duration_millis) {
 
 void UITask::wakeDisplay() {
   if (_display != NULL) {
-    if (!_display->isOn()) _display->turnOn(_node_prefs->ui_max_partial);
+    if (!_display->isOn()) _display->turnOn(maxPartialRefresh());
 #ifdef AIR_RAID_WAKE_MS
     _auto_off = millis() + AIR_RAID_WAKE_MS;
 #else
@@ -1086,7 +1086,7 @@ void UITask::onMessageRecv(mesh::Packet *pkt, const ContactInfo &from, uint8_t t
 #else
     if (!_display->isOn() && !hasConnection()) {
 #endif
-      _display->turnOn(_node_prefs->ui_max_partial);
+      _display->turnOn(maxPartialRefresh());
     }
     if (_display->isOn()) {
       _auto_off = millis() + _node_prefs->ui_auto_off_delay * 1000;  // extend the auto-off timer
@@ -1115,7 +1115,7 @@ void UITask::onChannelMessageRecv(mesh::Packet *pkt, ChannelDetails& channel_det
 #else
     if (!_display->isOn() && !hasConnection()) {
 #endif
-      _display->turnOn(_node_prefs->ui_max_partial);
+      _display->turnOn(maxPartialRefresh());
     }
     if (_display->isOn()) {
     _auto_off = millis() + _node_prefs->ui_auto_off_delay * 1000;  // extend the auto-off timer
@@ -1310,7 +1310,7 @@ void UITask::loop() {
   if (millis() > next_backlight_btn_check) {
     if (backlight_btn.isPressed()) {
       if (!_display->isOn()) {
-        _display->turnOn(_node_prefs->ui_max_partial);
+        _display->turnOn(maxPartialRefresh());
         _next_refresh = 0;
       }
       _auto_off = millis() + _node_prefs->ui_auto_off_delay * 1000;   // extend auto-off timer
@@ -1434,7 +1434,7 @@ void UITask::loop() {
 char UITask::checkDisplayOn(char c) {
   if (_display != NULL) {
     if (!_display->isOn()) {
-      _display->turnOn(_node_prefs->ui_max_partial);   // turn display on and consume event
+      _display->turnOn(maxPartialRefresh());   // turn display on and consume event
       c = 0;
     }
     _auto_off = millis() + _node_prefs->ui_auto_off_delay * 1000;   // extend auto-off timer
