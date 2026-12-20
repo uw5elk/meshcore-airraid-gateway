@@ -694,9 +694,18 @@ public:
     } else if (_page == HomePage::AIRRAID) {
       char buf[32];
 
+      // Рядки по вертикалі. З SSD1306_UKR_FONT статус малюється кириличним 9x15, а під ним
+      // іде ще рядок рівня, тож решту щільніше: 5x8 займає y-1..y+7, 9x15 - y-1..y+11,
+      // останній рядок закінчується на 63-му пікселі. Без нього - як було.
+#ifdef SSD1306_UKR_FONT
+      const int y_title = 17, y_state = 27, y_level = 39, y_api = 47, y_wifi = 56;
+#else
+      const int y_title = 16, y_state = 28, y_api = 46, y_wifi = 57;
+#endif
+
       display.setColor(UIColor::primary_txt);
       display.setTextSize(1);
-      display.drawTextCentered(display.width() / 2, 16, STR_AIRRAID_TITLE);
+      display.drawTextCentered(display.width() / 2, y_title, STR_AIRRAID_TITLE);
 
       bool alert = air_raid_gateway.isAlertActive();
       display.setColor(alert ? UIColor::warning_txt : UIColor::primary_txt);
@@ -706,6 +715,22 @@ public:
         display.setColor(UIColor::primary_txt);
         display.drawTextCentered(display.width() / 2, 30, "...");
       } else {
+#ifdef SSD1306_UKR_FONT
+        // "ТРИВОГА" = 63 px, "ВІДБІЙ" = 54 px з 128; рівень - окремим рядком нижче.
+        display.drawTextCentered(display.width() / 2, y_state, alert ? AR_TXT_ALERT : AR_TXT_CLEAR);
+        const char* level_txt = NULL;
+        if (alert) {
+          switch (air_raid_gateway.getAlertLevel()) {
+            case ALERT_LEVEL_RED:    level_txt = AR_TXT_LEVEL_RED; break;
+            case ALERT_LEVEL_YELLOW: level_txt = AR_TXT_LEVEL_YELLOW; break;
+            default:                 break;   // рівень невідомий - рядка немає
+          }
+        }
+        if (level_txt != NULL) {
+          display.setTextSize(1);
+          display.drawTextCentered(display.width() / 2, y_level, level_txt);
+        }
+#else
         // Розмір тексту 2 малюється вбудованим шрифтом Adafruit без кирилиці,
         // тому латиниця. "TRYVOGA R" = 9 символів * 12 px = 108 px з 128.
         const char* state_txt = "VIDBIY";
@@ -716,7 +741,8 @@ public:
             default:                 state_txt = "TRYVOGA";   break;   // рівень невідомий
           }
         }
-        display.drawTextCentered(display.width() / 2, 28, state_txt);
+        display.drawTextCentered(display.width() / 2, y_state, state_txt);
+#endif
       }
 
       display.setColor(UIColor::primary_txt);
@@ -730,7 +756,7 @@ public:
       } else {
         snprintf(buf, sizeof(buf), "API err: %d", http_code);
       }
-      display.drawTextLeftAlign(0, 46, buf);
+      display.drawTextLeftAlign(0, y_api, buf);
 
       // Київський час із NTP - те саме джерело, що й мітки часу в повідомленнях
       // шлюзу (системний час приведено до київського через configTzTime()).
@@ -743,13 +769,13 @@ public:
         localtime_r(&now, &lt);
         snprintf(timebuf, sizeof(timebuf), "%02d:%02d", lt.tm_hour, lt.tm_min);
       }
-      display.drawTextRightAlign(display.width() - 1, 46, timebuf);
+      display.drawTextRightAlign(display.width() - 1, y_api, timebuf);
 
       snprintf(buf, sizeof(buf), "WiFi: %s", air_raid_gateway.isWifiConnected() ? "OK" : "---");
-      display.drawTextLeftAlign(0, 57, buf);
+      display.drawTextLeftAlign(0, y_wifi, buf);
 
       snprintf(buf, sizeof(buf), "%.2fV", board.getBattMilliVolts() / 1000.0f);
-      display.drawTextRightAlign(display.width() - 1, 57, buf);
+      display.drawTextRightAlign(display.width() - 1, y_wifi, buf);
     } else if (_page == HomePage::DIAG) {
       display.setColor(UIColor::secondary_txt);
       display.setTextSize(1);

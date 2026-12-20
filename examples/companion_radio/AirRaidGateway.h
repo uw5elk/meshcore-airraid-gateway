@@ -25,6 +25,25 @@ class UITask;
 // по цілих токенах, ніколи всередині токена.
 #define THREAT_LIST_MAX_BYTES  75
 
+// Тексти шлюзу на OLED. Кирилиця - лише коли дисплей уміє її малювати (SSD1306_UKR_FONT:
+// розмір 1 - шрифт 5x8, розмір 2 - 9x15), інакше латиниця, як було. Найдовший popup
+// "НОВА ЗАГРОЗА" = 60 px при ширині віконця 124 px.
+#ifdef SSD1306_UKR_FONT
+  #define AR_TXT_ALERT         "ТРИВОГА"
+  #define AR_TXT_CLEAR         "ВІДБІЙ"
+  #define AR_TXT_RAISE         "ПІДВИЩЕНО"
+  #define AR_TXT_LOWER         "ЗНИЖЕНО"
+  #define AR_TXT_THREAT        "НОВА ЗАГРОЗА"
+  #define AR_TXT_LEVEL_RED     "рівень: червоний"
+  #define AR_TXT_LEVEL_YELLOW  "рівень: жовтий"
+#else
+  #define AR_TXT_ALERT         "TRYVOGA"
+  #define AR_TXT_CLEAR         "VIDBIY"
+  #define AR_TXT_RAISE         "PIDVYSHENO"
+  #define AR_TXT_LOWER         "ZNYZHENO"
+  #define AR_TXT_THREAT        "NOVA ZAGROZA"
+#endif
+
 // Опитує alerts.in.ua про стан повітряної тривоги для однієї локації і, коли
 // стан змінюється (тривога <-> відбій), шле текст у груповий канал через
 // MyMesh::injectChannelText().

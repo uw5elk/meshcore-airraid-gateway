@@ -67,7 +67,7 @@
   #define STR_AIRRAID_TITLE    "Тривога Кривий Ріг"
   #define STR_API_AGO          "API: %ld с тому"
   #define STR_UPTIME           "Uptime: %lud %02u:%02u"
-  #define STR_MSG_UNREAD       "Вхідні: %d"
+  #define STR_MSG_UNREAD       "MSG: %d"   // сторінка DIAG: технічна позначка, як Heap/Stack
 
   #define STR_ALERT_RECENT     "Останні advert"
   #define STR_ALERT_REP_DISC   "Discover"

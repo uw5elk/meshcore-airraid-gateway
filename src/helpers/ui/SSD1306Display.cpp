@@ -103,10 +103,29 @@ void SSD1306Display::setCursor(int x, int y) {
 // Текст розміру 1 малюється шрифтом U8g2 з кирилицею, з переносом по словах
 // (U8g2 сам не переносить). Довгі слова розбиваються по символах UTF-8.
 // Інші розміри - як раніше, вбудованим шрифтом Adafruit.
+#ifdef SSD1306_UKR_FONT_LARGE
+static bool hasNonAscii(const char* s) {
+  for (; *s; s++) {
+    if ((unsigned char)*s >= 0x80) return true;
+  }
+  return false;
+}
+#endif
+
 void SSD1306Display::print(const char* str) {
 #ifndef SSD1306_UKR_FONT
   display.print(str);
 #else
+#ifdef SSD1306_UKR_FONT_LARGE
+  if (_text_size == 2 && hasNonAscii(str)) {   // великий кириличний: один рядок, без переносу
+    u8g2.setFont(UKR_FONT_LARGE);
+    u8g2.drawUTF8(_cx, _cy + u8g2.getFontAscent(), str);
+    _cx += u8g2.getUTF8Width(str);
+    u8g2.setFont(UKR_FONT);
+    display.setCursor(_cx, _cy);
+    return;
+  }
+#endif
   if (_text_size != 1) {
     display.print(str);
     _cx = display.getCursorX();
@@ -197,6 +216,14 @@ uint16_t SSD1306Display::getTextWidth(const char* str) {
   if (_text_size == 1) {
     return u8g2.getUTF8Width(str);
   }
+#ifdef SSD1306_UKR_FONT_LARGE
+  if (_text_size == 2 && hasNonAscii(str)) {
+    u8g2.setFont(UKR_FONT_LARGE);
+    uint16_t w = u8g2.getUTF8Width(str);
+    u8g2.setFont(UKR_FONT);
+    return w;
+  }
+#endif
 #endif
   int16_t x1, y1;
   uint16_t w, h;

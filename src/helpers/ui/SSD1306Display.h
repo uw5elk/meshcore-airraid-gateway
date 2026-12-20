@@ -24,6 +24,19 @@
 #if defined(SSD1306_UKR_FONT) && !defined(UKR_FONT)
   #define UKR_FONT u8g2_font_5x8_t_cyrillic
 #endif
+// Текст розміру 2 з кирилицею (будь-який байт >= 0x80) малюється цим шрифтом U8g2;
+// чистий ASCII розміру 2 лишається вбудованим шрифтом Adafruit, як і раніше. 9x15:
+// "ТРИВОГА" = 63 px, є І/Ї/Є/Ґ; над базовою лінією 11 px (з Й/Ї), під нею 1 px.
+// 10x20 теж має українські літери, але 16+2 px по висоті не лишають місця на
+// сторінці шлюзу під рядки рівня, API і WiFi.
+// Лише для шлюзу тривог: інші збірки з SSD1306_UKR_FONT великого кириличного тексту
+// не мають, а шрифт коштує ~3.7 КБ flash (companion_radio_ble і так на ~99%).
+#if defined(SSD1306_UKR_FONT) && defined(WITH_AIR_RAID_GATEWAY)
+  #define SSD1306_UKR_FONT_LARGE
+  #ifndef UKR_FONT_LARGE
+    #define UKR_FONT_LARGE u8g2_font_9x15_t_cyrillic
+  #endif
+#endif
 
 #if defined(PIN_OLED_CS) != defined(PIN_OLED_DC)
   #error "SPI OLED requires both PIN_OLED_CS and PIN_OLED_DC"

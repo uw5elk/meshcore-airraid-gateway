@@ -281,11 +281,7 @@ void AirRaidGateway::handleState(const PollSnapshot& snap) {
 
   if (_ui != NULL) {
     _ui->wakeDisplay();
-    if (new_state == STATE_ALERT) {
-      _ui->showAlert("TRYVOGA", 5000);
-    } else {
-      _ui->showAlert("VIDBIY", 5000);
-    }
+    _ui->showAlert(new_state == STATE_ALERT ? AR_TXT_ALERT : AR_TXT_CLEAR, 5000);
   }
 
   char when[8];
@@ -371,7 +367,7 @@ void AirRaidGateway::handleDetailRefresh(const PollSnapshot& snap) {
   const bool threat = (act == ESC_SEND_THREAT);
   if (_ui != NULL) {
     _ui->wakeDisplay();
-    _ui->showAlert(lower ? "ZNYZHENO" : threat ? "NOVA ZAGROZA" : "PIDVYSHENO", 5000);
+    _ui->showAlert(lower ? AR_TXT_LOWER : threat ? AR_TXT_THREAT : AR_TXT_RAISE, 5000);
   }
 
   char when[8];
