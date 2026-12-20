@@ -87,16 +87,19 @@
 // "Решта шаблону" - це весь текст повідомлення, крім самого переліку, разом із дужками " ()".
 // Шаблони нижче мусять збігатися з тими, що збирають повідомлення в handleState() і
 // handleDetailRefresh(); REGION_NAME береться з конфігу, тож довше імʼя саме зменшить бюджет.
-// Перевірено на "Кривий Ріг": ТРИВОГА 52 Б -> 75, ПІДВИЩЕНО 56 Б -> 71, ЗНИЖЕНО 82 Б -> 45.
+// Перевірено на "Кривий Ріг": ТРИВОГА 52 Б -> 75, ПІДВИЩЕНО 56 Б -> 71, НОВА ЗАГРОЗА 61 Б -> 66,
+// ЗНИЖЕНО 82 Б -> 45.
 #define NODE_PREFIX_WORST_BYTES  (sizeof(NodePrefs::node_name) - 1 + 2)
 #define LIST_BUDGET(fixed_part) \
   ((int)MAX_TEXT_LEN - (int)NODE_PREFIX_WORST_BYTES - (int)(sizeof(fixed_part) - 1))
 #define EMOJI_RED_LIT     "\xF0\x9F\x94\xB4"   // U+1F534, як і 🟡 U+1F7E1 - 4 байти
-static const int LIST_BUDGET_FIRST = LIST_BUDGET(EMOJI_RED_LIT " ТРИВОГА — " REGION_NAME " 22:22 ()");
-static const int LIST_BUDGET_RAISE = LIST_BUDGET(EMOJI_RED_LIT " ПІДВИЩЕНО — " REGION_NAME " 22:22 ()");
-static const int LIST_BUDGET_LOWER = LIST_BUDGET(EMOJI_RED_LIT " ЗНИЖЕНО — " REGION_NAME " 22:22 (). Тривога триває.");
+static const int LIST_BUDGET_FIRST  = LIST_BUDGET(EMOJI_RED_LIT " ТРИВОГА — " REGION_NAME " 22:22 ()");
+static const int LIST_BUDGET_RAISE  = LIST_BUDGET(EMOJI_RED_LIT " ПІДВИЩЕНО — " REGION_NAME " 22:22 ()");
+static const int LIST_BUDGET_THREAT = LIST_BUDGET(EMOJI_RED_LIT " НОВА ЗАГРОЗА — " REGION_NAME " 22:22 ()");
+static const int LIST_BUDGET_LOWER  = LIST_BUDGET(EMOJI_RED_LIT " ЗНИЖЕНО — " REGION_NAME " 22:22 (). Тривога триває.");
 // Хоч один короткий токен ("дрони" = 10 Б) має влізти, інакше REGION_NAME задовгий для шаблону.
-static_assert(LIST_BUDGET_FIRST >= 10 && LIST_BUDGET_RAISE >= 10 && LIST_BUDGET_LOWER >= 10,
+static_assert(LIST_BUDGET_FIRST >= 10 && LIST_BUDGET_RAISE >= 10 && LIST_BUDGET_THREAT >= 10
+              && LIST_BUDGET_LOWER >= 10,
               "REGION_NAME is too long: no room left for the threat list in a 160-byte message");
 
 // Обрізає перелік "дрони, ракети, ..." до max_bytes по цілих токенах (роздільник ", "): токен,
@@ -149,8 +152,9 @@ void AirRaidGateway::begin(MyMesh* mesh, UITask* ui) {
   memset(&_pending_snap, 0, sizeof(_pending_snap));
   _poll_interval_ms = ALERT_POLL_INTERVAL_MS;
   _next_poll_at = millis();  // опитати одразу, щойно підніметься WiFi
-  MESH_DEBUG_PRINTLN("AirRaidGateway: threat list budgets (bytes): first=%d raise=%d lower=%d, buffer=%d",
-                      LIST_BUDGET_FIRST, LIST_BUDGET_RAISE, LIST_BUDGET_LOWER, THREAT_LIST_MAX_BYTES);
+  MESH_DEBUG_PRINTLN("AirRaidGateway: threat list budgets (bytes): first=%d raise=%d threat=%d lower=%d, buffer=%d",
+                      LIST_BUDGET_FIRST, LIST_BUDGET_RAISE, LIST_BUDGET_THREAT, LIST_BUDGET_LOWER,
+                      THREAT_LIST_MAX_BYTES);
   registerChannel();
 
   // Одноразовий неблокуючий старт із головного потоку. Від цього моменту
@@ -333,23 +337,25 @@ void AirRaidGateway::handleDetailRefresh(const PollSnapshot& snap) {
   }
 
   // Один рядок на кожне перечитування, щоб при тривозі звіряти з офіційним застосунком.
-  //   announce raise / announce raise (new threat) / announce lower - пішло в канал;
+  //   announce raise / announce new threat / announce lower - пішло в канал;
   //   pending lower (n/N) - нижчий рівень за записом району побачено, але ще не підтверджено;
   //   none (oblast record cannot lower) - нижчий рівень лише за записом області: у канал нічого,
   //   екран показує його; baseline - перші деталі після ребуту взято мовчки;
+  //   silent (unknown->red, no threats) - оголошено було звичайне 🔴, червоний без загроз взято мовчки;
   //   none - у канал нічого (рівень і набір загроз без змін, або зникла загроза, або запис
   //   області не може змінити оголошене за районом - тоді екран теж не чіпаємо).
   char decision[40];
   switch (act) {
     case ESC_SEND_RAISE:   strcpy(decision, "announce raise"); break;
-    case ESC_SEND_THREAT:  strcpy(decision, "announce raise (new threat)"); break;
+    case ESC_SEND_THREAT:  strcpy(decision, "announce new threat"); break;
     case ESC_SEND_LOWER:   strcpy(decision, "announce lower"); break;
     case ESC_PENDING_LOWER:
       snprintf(decision, sizeof(decision), "pending lower (%u/%u)",
                (unsigned)_announced.lower_count, (unsigned)ESC_LOWER_CONFIRMATIONS);
       break;
     case ESC_BLOCKED_LOWER: strcpy(decision, "none (oblast record cannot lower)"); break;
-    case ESC_SILENT:       strcpy(decision, had_base ? "silent" : "baseline"); break;
+    // ESC_SILENT з уже взятою базою можливий лише як "невідомий -> червоний без загроз".
+    case ESC_SILENT:       strcpy(decision, had_base ? "silent (unknown->red, no threats)" : "baseline"); break;
     default:               strcpy(decision, "none"); break;
   }
   MESH_DEBUG_PRINTLN("AirRaidGateway: refresh raion=%s hromada=%s city=%s -> %s%s mask=0x%04X threats='%s' 200(%s) -> %s%s [announced %s 0x%04X]",
@@ -362,22 +368,25 @@ void AirRaidGateway::handleDetailRefresh(const PollSnapshot& snap) {
   if (!escalationSends(act)) return;
 
   const bool lower = (act == ESC_SEND_LOWER);
+  const bool threat = (act == ESC_SEND_THREAT);
   if (_ui != NULL) {
     _ui->wakeDisplay();
-    _ui->showAlert(lower ? "ZNYZHENO" : "PIDVYSHENO", 5000);
+    _ui->showAlert(lower ? "ZNYZHENO" : threat ? "NOVA ZAGROZA" : "PIDVYSHENO", 5000);
   }
 
   char when[8];
   formatWhen(when, sizeof(when));
 
-  // Емодзі - за оголошеним рівнем, який щойно записано: 🔴 при підвищенні, 🟡 при пониженні.
+  // Емодзі - за оголошеним рівнем, який щойно записано: 🔴 при підвищенні, 🟡 при пониженні,
+  // за поточним рівнем - при новій загрозі.
   const char* emoji = (_announced.level == ALERT_LEVEL_YELLOW) ? "\xF0\x9F\x9F\xA1"   // U+1F7E1
                                                                : "\xF0\x9F\x94\xB4";  // U+1F534
-  const char* verb = lower ? "ЗНИЖЕНО" : "ПІДВИЩЕНО";
+  const char* verb = lower ? "ЗНИЖЕНО" : threat ? "НОВА ЗАГРОЗА" : "ПІДВИЩЕНО";
   const char* tail = lower ? ". Тривога триває." : "";   // "Тривога триває" обовʼязкова: 🟡 - це не відбій
-  // Перелік обрізається під бюджет саме цього типу повідомлення ("ЗНИЖЕНО" довше за "ПІДВИЩЕНО").
+  // Перелік (повний поточний набір) обрізається під бюджет саме цього типу повідомлення.
+  const int budget = lower ? LIST_BUDGET_LOWER : threat ? LIST_BUDGET_THREAT : LIST_BUDGET_RAISE;
   char list[THREAT_LIST_MAX_BYTES + 1];
-  fitThreatList(snap.threat_list, list, sizeof(list), lower ? LIST_BUDGET_LOWER : LIST_BUDGET_RAISE);
+  fitThreatList(snap.threat_list, list, sizeof(list), budget);
   char msg[160];
   if (list[0]) {
     snprintf(msg, sizeof(msg), "%s %s — %s%s (%s)%s", emoji, verb, REGION_NAME, when, list, tail);
