@@ -20,7 +20,12 @@ EnvironmentSensorManager sensors;
   // Кнопка на GPIO4 дає помітний дребезг контактів: без дебаунсу одиночні
   // натискання рахувалися як DOUBLE/TRIPLE_CLICK. 25 мс більше за типовий
   // дребезг (1-20 мс) і менше за паузу між подвійним кліком (150-250 мс).
-  MomentaryButton user_btn(PIN_USER_BTN, 1000, true, PIN_USER_BTN_PULLUP, true, 25);
+  // false - кожен клік видається одразу при відпусканні, без вікна очікування
+  // подвійного/потрійного кліку (так у шлюзі тривог: один клік = одна сторінка).
+#ifndef USER_BTN_MULTICLICK
+  #define USER_BTN_MULTICLICK true
+#endif
+  MomentaryButton user_btn(PIN_USER_BTN, 1000, true, PIN_USER_BTN_PULLUP, USER_BTN_MULTICLICK, 25);
   UITask ui_task(&board, &display);
 #endif
 
